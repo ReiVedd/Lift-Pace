@@ -1,11 +1,46 @@
-# Sample Snack app
+# 🏋️ Lift & Pace
 
-Open the `App.js` file to start writing some code. You can preview the changes directly on your phone or tablet by scanning the **QR code** or use the iOS or Android emulators. When you're done, click **Save** and share the link!
+> Aplicativo mobile para acompanhamento de treinos, registro de métricas de alta performance e evolução de cargas na academia com persistência de dados local.
 
-When you're ready to see everything that Expo provides (or if you want to use your own editor) you can **Download** your project and use it with [expo cli](https://docs.expo.dev/get-started/installation/#expo-cli)).
+---
 
-All projects created in Snack are publicly available, so you can easily share the link to this project via link, or embed it on a web page with the `<>` button.
+### 📱 Sobre o Projeto
 
-If you're having problems, you can tweet to us [@expo](https://twitter.com/expo) or ask in our [forums](https://forums.expo.dev/c/expo-dev-tools/61) or [Discord](https://chat.expo.dev/).
+O **Lift & Pace** foi desenvolvido para resolver o desafio da consistência nos treinos de musculação e condicionamento físico. Ele permite que o usuário registre seus treinos diários, monitore a progressão de carga (Personal Records - PRs) de forma estruturada e mantenha um histórico de desempenho direto no dispositivo mobile.
 
-Snack is Open Source. You can find the code on the [GitHub repo](https://github.com/expo/snack).
+O projeto combina conceitos de **Mobile UX/UI Design**, arquitetura limpa de componentes e persistência de dados locais para garantir um funcionamento rápido e fluido durante os treinos.
+
+---
+
+### ✨ Funcionalidades Principais
+
+- 📝 **Registro e Gestão de Treinos:** Adição e acompanhamento de rotinas de exercícios por grupo muscular.
+- 📈 **Controle de Progresso de Cargas:** Armazenamento e visualização de recordes pessoais (PRs) e cargas máximas em exercícios chave (como supino reto e agachamento).
+- 💾 **Armazenamento Local:** Persistência de dados local garantindo que o usuário consiga acessar e registrar informações mesmo sem conexão com a internet.
+- ⚡ **Interface Intuitiva:** Telas focadas em usabilidade rápida para navegação simples durante o fluxo do treino.
+
+---
+
+### 🛠️ Tecnologias Utilizadas
+
+- **Front-end / Mobile:** React Native / JavaScript
+- **Prototipagem & Design:** Figma
+- **Ambiente de Desenvolvimento:** Expo / Expo Snack
+- **Controle de Versão:** Git e GitHub
+
+---
+
+### 📂 Como Executar o Projeto
+
+```bash
+# 1. Clone este repositório
+git clone [https://github.com/ReiVedd/Lift-Pace.git](https://github.com/ReiVedd/Lift-Pace.git)
+
+# 2. Acesse a pasta do projeto
+cd Lift-Pace
+
+# 3. Instale as dependências (caso rodando via Node/Expo CLI)
+npm install
+
+# 4. Inicie a aplicação
+npx expo start
