@@ -1,11 +1,14 @@
-import React, { useState, useContext } from 'react';
-import { View, Text, StyleSheet, TouchableOpacity, TextInput, ScrollView } from 'react-native';
-import { TreinoContext } from '../context/TreinoContext';
+import React, { useState, useContext, useEffect } from 'react';
+import { View, Text, StyleSheet, TouchableOpacity, TextInput, ScrollView, Alert } from 'react-native';
+import AsyncStorage from '@react-native-async-storage/async-storage';
+import { Ionicons } from '@expo/vector-icons';
+import { TreinoContext } from '../context/TreinoContext.js';
 
 export default function RegistroScreen({ navigation }) {
   const { historicoGlobal, setHistoricoGlobal } = useContext(TreinoContext);
   const [tipoAtividade, setTipoAtividade] = useState('Lift');
 
+  // Estados dos inputs
   const [exerciciosDoTreino, setExerciciosDoTreino] = useState([]);
   const [nomeExercicio, setNomeExercicio] = useState('');
   const [carga, setCarga] = useState('');
@@ -17,6 +20,38 @@ export default function RegistroScreen({ navigation }) {
   const [segundos, setSegundos] = useState('');
   const [observacao, setObservacao] = useState('');
 
+  // ==========================================
+  // 1. CARREGAR TREINO EM ANDAMENTO (RASCUNHO)
+  // ==========================================
+  useEffect(() => {
+    const carregarRascunho = async () => {
+      try {
+        const rascunho = await AsyncStorage.getItem('@LiftPace_rascunho_exercicios');
+        if (rascunho) {
+          setExerciciosDoTreino(JSON.parse(rascunho));
+        }
+      } catch (error) {
+        console.error("Erro ao carregar rascunho:", error);
+      }
+    };
+    carregarRascunho();
+  }, []);
+
+  // ==========================================
+  // 2. SALVAR RASCUNHO A CADA NOVO EXERCÍCIO
+  // ==========================================
+  useEffect(() => {
+    const salvarRascunho = async () => {
+      try {
+        await AsyncStorage.setItem('@LiftPace_rascunho_exercicios', JSON.stringify(exerciciosDoTreino));
+      } catch (error) {
+        console.error("Erro ao salvar rascunho:", error);
+      }
+    };
+    salvarRascunho();
+  }, [exerciciosDoTreino]);
+
+
   const handleMinutos = (valor) => {
     if (parseInt(valor, 10) > 59) setMinutos('59');
     else setMinutos(valor);
@@ -27,19 +62,46 @@ export default function RegistroScreen({ navigation }) {
     else setSegundos(valor);
   };
 
+  // Adiciona apenas à lista temporária (Não manda para o histórico geral ainda)
   const adicionarExercicioLista = () => {
-    if (nomeExercicio.trim() === '') return;
+    if (nomeExercicio.trim() === '') {
+      Alert.alert('Faltou o Nome!', 'Digite qual exercício você fez.');
+      return;
+    }
+    
     const novoExercicio = {
       id: Math.random().toString(),
       nome: nomeExercicio,
       carga: carga ? `${carga} kg` : 'N/A',
       series: seriesReps ? seriesReps : 'Séries livres'
     };
+    
     setExerciciosDoTreino([...exerciciosDoTreino, novoExercicio]);
-    setNomeExercicio(''); setCarga(''); setSeriesReps('');
+    
+    // Limpa os campos para o próximo exercício
+    setNomeExercicio(''); 
+    setCarga(''); 
+    setSeriesReps('');
   };
 
+  const descartarTreinoEmAndamento = () => {
+    Alert.alert(
+      "Cancelar Treino",
+      "Tem certeza que deseja apagar todos os exercícios não salvos?",
+      [
+        { text: "Não", style: "cancel" },
+        { text: "Sim, apagar", onPress: () => setExerciciosDoTreino([]), style: 'destructive' }
+      ]
+    );
+  };
+
+  // Manda para o Histórico Global e limpa tudo
   const finalizarSessao = () => {
+    if (tipoAtividade === 'Lift' && exerciciosDoTreino.length === 0) {
+      Alert.alert('Treino Vazio', 'Adicione pelo menos um exercício antes de finalizar o dia.');
+      return;
+    }
+
     let tempoFormatado = '';
     if (horas) tempoFormatado += `${horas}h `;
     if (minutos) tempoFormatado += `${minutos}m `;
@@ -59,7 +121,11 @@ export default function RegistroScreen({ navigation }) {
     };
 
     setHistoricoGlobal([novoTreino, ...historicoGlobal]);
-    setExerciciosDoTreino([]); setDistancia(''); setHoras(''); setMinutos(''); setSegundos(''); setObservacao('');
+    
+    // Limpa tudo (incluindo o rascunho automático)
+    setExerciciosDoTreino([]); 
+    setDistancia(''); setHoras(''); setMinutos(''); setSegundos(''); setObservacao('');
+    
     navigation.navigate('Histórico');
   };
 
@@ -84,12 +150,22 @@ export default function RegistroScreen({ navigation }) {
               <TextInput style={[styles.input, styles.halfInput]} placeholder="Carga (kg)" keyboardType="numeric" placeholderTextColor="#999" value={carga} onChangeText={setCarga} />
               <TextInput style={[styles.input, styles.halfInput]} placeholder="Séries x Reps" placeholderTextColor="#999" value={seriesReps} onChangeText={setSeriesReps} />
             </View>
+            
+            {/* NOVO BOTÃO: Focado apenas em adicionar à lista temporária */}
             <TouchableOpacity style={styles.secondaryButton} onPress={adicionarExercicioLista}>
-              <Text style={styles.secondaryButtonText}>+ ADICIONAR EXERCÍCIO</Text>
+              <Text style={styles.secondaryButtonText}>+ INCLUIR NO TREINO ATUAL</Text>
             </TouchableOpacity>
+
+            {/* ÁREA DO TREINO EM ANDAMENTO */}
             {exerciciosDoTreino.length > 0 && (
               <View style={styles.exerciseListContainer}>
-                <Text style={styles.listSectionTitle}>Exercícios de Hoje:</Text>
+                <View style={styles.listHeaderRow}>
+                  <Text style={styles.listSectionTitle}>Treino em Andamento:</Text>
+                  <TouchableOpacity onPress={descartarTreinoEmAndamento}>
+                    <Text style={styles.trashText}>Descartar</Text>
+                  </TouchableOpacity>
+                </View>
+                
                 {exerciciosDoTreino.map((item) => (
                   <View key={item.id} style={styles.exerciseRowItem}>
                     <Text style={styles.exerciseNameText}>• {item.nome}</Text>
@@ -125,8 +201,9 @@ export default function RegistroScreen({ navigation }) {
         <TextInput style={[styles.input, styles.textArea]} placeholder="Ex: Alinhamento do banco em 3, dor leve no ombro..." placeholderTextColor="#999" multiline={true} numberOfLines={3} value={observacao} onChangeText={setObservacao} />
       </View>
 
+      {/* NOVO BOTÃO FINAL: Focado em encerrar o dia de treino e mandar para o histórico */}
       <TouchableOpacity style={[styles.mainButton, {marginBottom: 40}]} onPress={finalizarSessao}>
-        <Text style={styles.buttonText}>SALVAR SESSÃO DE TREINO</Text>
+        <Text style={styles.buttonText}>✅ FINALIZAR TREINO DO DIA</Text>
       </TouchableOpacity>
     </ScrollView>
   );
@@ -146,11 +223,16 @@ const styles = StyleSheet.create({
   halfInput: { width: '48%' },
   secondaryButton: { backgroundColor: '#FFFFFF', borderWidth: 2, borderColor: '#E63946', paddingVertical: 10, borderRadius: 8, alignItems: 'center', marginBottom: 20 },
   secondaryButtonText: { color: '#E63946', fontWeight: 'bold', fontSize: 14 },
-  exerciseListContainer: { backgroundColor: '#F5F5F5', borderRadius: 10, padding: 15, maxHeight: 180 },
-  listSectionTitle: { fontSize: 14, fontWeight: 'bold', color: '#1A1A1A', marginBottom: 10 },
-  exerciseRowItem: { flexDirection: 'row', justifyContent: 'space-between', paddingVertical: 6, borderBottomWidth: 1, borderBottomColor: '#E0E0E0' },
-  exerciseNameText: { fontSize: 15, fontWeight: '500', color: '#1A1A1A' },
+  
+  // Estilos da Lista Temporária (Rascunho)
+  exerciseListContainer: { backgroundColor: '#FFF0F1', borderRadius: 10, padding: 15, maxHeight: 220, borderWidth: 1, borderColor: '#FFD1D4' },
+  listHeaderRow: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: 10 },
+  listSectionTitle: { fontSize: 14, fontWeight: 'bold', color: '#E63946' },
+  trashText: { fontSize: 13, color: '#999', fontWeight: 'bold', textDecorationLine: 'underline' },
+  exerciseRowItem: { flexDirection: 'row', justifyContent: 'space-between', paddingVertical: 8, borderBottomWidth: 1, borderBottomColor: '#FFD1D4' },
+  exerciseNameText: { fontSize: 15, fontWeight: 'bold', color: '#1A1A1A' },
   exerciseDetailsText: { fontSize: 14, color: '#666666' },
+  
   inputLabel: { fontSize: 14, fontWeight: 'bold', color: '#1A1A1A', marginBottom: 8, marginLeft: 4 },
   textArea: { height: 80, textAlignVertical: 'top' },
   timeContainer: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: 15 },
@@ -158,6 +240,6 @@ const styles = StyleSheet.create({
   timeInput: { flex: 1, fontSize: 18, fontWeight: 'bold', color: '#1A1A1A', textAlign: 'center' },
   timeUnit: { fontSize: 14, color: '#666666', fontWeight: 'bold' },
   timeDots: { fontSize: 24, fontWeight: 'bold', color: '#1A1A1A', paddingBottom: 5 },
-  mainButton: { backgroundColor: '#E63946', paddingVertical: 15, paddingHorizontal: 20, borderRadius: 10, alignItems: 'center', marginTop: 10 },
+  mainButton: { backgroundColor: '#1A1A1A', paddingVertical: 15, paddingHorizontal: 20, borderRadius: 10, alignItems: 'center', marginTop: 10, shadowColor: '#000', shadowOffset: { width: 0, height: 4 }, shadowOpacity: 0.2, shadowRadius: 5, elevation: 4 },
   buttonText: { color: '#FFFFFF', fontWeight: 'bold', fontSize: 16 },
 });

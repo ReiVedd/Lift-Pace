@@ -1,18 +1,64 @@
 import React, { useState, useContext } from 'react';
-import { View, Text, StyleSheet, ScrollView, TouchableOpacity } from 'react-native';
-import { TreinoContext } from '../context/TreinoContext';
+import { View, Text, StyleSheet, ScrollView, TouchableOpacity, Alert, Modal, TextInput } from 'react-native';
+import { Ionicons } from '@expo/vector-icons';
+import { TreinoContext } from '../context/TreinoContext.js';
 
 export default function HistoricoScreen() {
-  const { historicoGlobal } = useContext(TreinoContext);
+  const { historicoGlobal, setHistoricoGlobal } = useContext(TreinoContext);
   const [cardExpandido, setCardExpandido] = useState(null);
+
+  // Estados para o Modo de Edição
+  const [treinoEmEdicao, setTreinoEmEdicao] = useState(null);
+  const [novoTitulo, setNovoTitulo] = useState('');
+  const [novaObs, setNovaObs] = useState('');
 
   const alternarExpandir = (id) => {
     setCardExpandido(cardExpandido === id ? null : id);
   };
 
+  // ==========================================
+  // LÓGICA DE EDIÇÃO E EXCLUSÃO
+  // ==========================================
+  const deletarTreino = (id) => {
+    Alert.alert(
+      "Apagar Treino",
+      "Tem certeza que deseja apagar este registro permanentemente?",
+      [
+        { text: "Cancelar", style: "cancel" },
+        { 
+          text: "Apagar", 
+          style: "destructive", 
+          onPress: () => {
+            const novoHistorico = historicoGlobal.filter(t => t.id !== id);
+            setHistoricoGlobal(novoHistorico);
+          } 
+        }
+      ]
+    );
+  };
+
+  const abrirEdicao = (treino) => {
+    setTreinoEmEdicao(treino.id);
+    setNovoTitulo(treino.titulo);
+    setNovaObs(treino.observacao || '');
+  };
+
+  const salvarEdicao = () => {
+    const historicoAtualizado = historicoGlobal.map(t => {
+      if (t.id === treinoEmEdicao) {
+        return { ...t, titulo: novoTitulo, observacao: novaObs };
+      }
+      return t;
+    });
+
+    setHistoricoGlobal(historicoAtualizado);
+    setTreinoEmEdicao(null); // Fecha a modal
+  };
+
   return (
     <View style={styles.historyContainer}>
       <Text style={styles.historyMainTitle}>Suas Atividades</Text>
+      
       <ScrollView showsVerticalScrollIndicator={false}>
         {historicoGlobal.length === 0 ? (
           <Text style={{textAlign: 'center', color: '#666', marginTop: 20}}>Nenhum treino salvo ainda.</Text>
@@ -29,27 +75,86 @@ export default function HistoricoScreen() {
               <Text style={styles.workoutLocal}>📍 {item.local}</Text>
               <Text style={styles.workoutDetails}>{item.detalhes}</Text>
 
-              {cardExpandido === item.id && item.tipo === 'Lift' && item.exercicios.length > 0 && (
+              {/* ÁREA EXPANDIDA COM OS BOTÕES NOVOS */}
+              {cardExpandido === item.id && (
                 <View style={styles.expandedArea}>
-                  <Text style={styles.expandedTitle}>Exercícios da Sessão:</Text>
-                  {item.exercicios.map((ex) => (
-                    <View key={ex.id} style={styles.expandedRow}>
-                      <Text style={styles.expandedName}>• {ex.nome}</Text>
-                      <Text style={styles.expandedValues}>{ex.carga} | {ex.series}</Text>
+                  
+                  {/* Exibe Exercícios se for Lift */}
+                  {item.tipo === 'Lift' && item.exercicios.length > 0 && (
+                    <View style={{marginBottom: 10}}>
+                      <Text style={styles.expandedTitle}>Exercícios da Sessão:</Text>
+                      {item.exercicios.map((ex) => (
+                        <View key={ex.id} style={styles.expandedRow}>
+                          <Text style={styles.expandedName}>• {ex.nome}</Text>
+                          <Text style={styles.expandedValues}>{ex.carga} | {ex.series}</Text>
+                        </View>
+                      ))}
                     </View>
-                  ))}
+                  )}
+
+                  {/* Exibe Observação se existir */}
+                  {item.observacao ? (
+                    <View style={styles.obsArea}>
+                      <Text style={styles.obsTitle}>Anotações:</Text>
+                      <Text style={styles.obsText}>{item.observacao}</Text>
+                    </View>
+                  ) : null}
+
+                  {/* BOTOES DE AÇÃO */}
+                  <View style={styles.actionButtonsRow}>
+                    <TouchableOpacity style={styles.editBtn} onPress={() => abrirEdicao(item)}>
+                      <Ionicons name="pencil" size={16} color="#FFFFFF" />
+                      <Text style={styles.actionBtnText}>Editar</Text>
+                    </TouchableOpacity>
+
+                    <TouchableOpacity style={styles.deleteBtn} onPress={() => deletarTreino(item.id)}>
+                      <Ionicons name="trash" size={16} color="#E63946" />
+                      <Text style={styles.deleteBtnText}>Apagar</Text>
+                    </TouchableOpacity>
+                  </View>
+
                 </View>
               )}
-              {cardExpandido === item.id && item.observacao ? (
-                <View style={styles.obsArea}>
-                  <Text style={styles.obsTitle}>Anotações:</Text>
-                  <Text style={styles.obsText}>{item.observacao}</Text>
-                </View>
-              ) : null}
             </TouchableOpacity>
           ))
         )}
       </ScrollView>
+
+      {/* MODAL DE EDIÇÃO FLUTUANTE */}
+      <Modal visible={treinoEmEdicao !== null} animationType="slide" transparent={true}>
+        <View style={styles.modalOverlay}>
+          <View style={styles.modalContent}>
+            <Text style={styles.modalTitle}>Editar Registro</Text>
+            
+            <Text style={styles.inputLabel}>Título do Treino</Text>
+            <TextInput 
+              style={styles.modalInput} 
+              value={novoTitulo} 
+              onChangeText={setNovoTitulo} 
+            />
+
+            <Text style={styles.inputLabel}>Anotações da Sessão</Text>
+            <TextInput 
+              style={[styles.modalInput, styles.textArea]} 
+              value={novaObs} 
+              onChangeText={setNovaObs} 
+              multiline={true}
+              numberOfLines={4}
+            />
+
+            <View style={styles.modalButtonsRow}>
+              <TouchableOpacity style={styles.modalCancelBtn} onPress={() => setTreinoEmEdicao(null)}>
+                <Text style={styles.modalCancelText}>Cancelar</Text>
+              </TouchableOpacity>
+              
+              <TouchableOpacity style={styles.modalSaveBtn} onPress={salvarEdicao}>
+                <Text style={styles.modalSaveText}>Salvar Alterações</Text>
+              </TouchableOpacity>
+            </View>
+          </View>
+        </View>
+      </Modal>
+
     </View>
   );
 }
@@ -75,4 +180,24 @@ const styles = StyleSheet.create({
   obsArea: { marginTop: 10, paddingTop: 10, borderTopWidth: 1, borderTopColor: '#E0E0E0', backgroundColor: '#FFF9FA', padding: 10, borderRadius: 8 },
   obsTitle: { fontSize: 13, fontWeight: 'bold', color: '#E63946', marginBottom: 4 },
   obsText: { fontSize: 14, color: '#1A1A1A', fontStyle: 'italic' },
+  
+  // Estilos dos Novos Botões
+  actionButtonsRow: { flexDirection: 'row', justifyContent: 'space-between', marginTop: 15, paddingTop: 15, borderTopWidth: 1, borderTopColor: '#E0E0E0' },
+  editBtn: { backgroundColor: '#1A1A1A', flexDirection: 'row', alignItems: 'center', paddingVertical: 8, paddingHorizontal: 15, borderRadius: 6 },
+  actionBtnText: { color: '#FFFFFF', fontWeight: 'bold', fontSize: 13, marginLeft: 6 },
+  deleteBtn: { flexDirection: 'row', alignItems: 'center', paddingVertical: 8, paddingHorizontal: 15, borderRadius: 6, borderWidth: 1, borderColor: '#FFD1D4', backgroundColor: '#FFF0F1' },
+  deleteBtnText: { color: '#E63946', fontWeight: 'bold', fontSize: 13, marginLeft: 6 },
+
+  // Estilos da Modal de Edição
+  modalOverlay: { flex: 1, backgroundColor: 'rgba(0, 0, 0, 0.5)', justifyContent: 'flex-end' },
+  modalContent: { backgroundColor: '#FFFFFF', borderTopLeftRadius: 20, borderTopRightRadius: 20, padding: 25, shadowColor: '#000', shadowOffset: { width: 0, height: -2 }, shadowOpacity: 0.1, shadowRadius: 10, elevation: 5 },
+  modalTitle: { fontSize: 20, fontWeight: 'bold', color: '#1A1A1A', marginBottom: 20 },
+  inputLabel: { fontSize: 14, fontWeight: 'bold', color: '#1A1A1A', marginBottom: 8 },
+  modalInput: { backgroundColor: '#F5F5F5', borderWidth: 1, borderColor: '#E0E0E0', borderRadius: 8, paddingHorizontal: 15, paddingVertical: 12, fontSize: 16, color: '#1A1A1A', marginBottom: 15 },
+  textArea: { height: 100, textAlignVertical: 'top' },
+  modalButtonsRow: { flexDirection: 'row', justifyContent: 'space-between', marginTop: 10 },
+  modalCancelBtn: { flex: 1, paddingVertical: 14, alignItems: 'center', borderRadius: 8, marginRight: 10, backgroundColor: '#F5F5F5' },
+  modalCancelText: { color: '#666666', fontWeight: 'bold', fontSize: 15 },
+  modalSaveBtn: { flex: 1, paddingVertical: 14, alignItems: 'center', borderRadius: 8, marginLeft: 10, backgroundColor: '#E63946' },
+  modalSaveText: { color: '#FFFFFF', fontWeight: 'bold', fontSize: 15 },
 });
