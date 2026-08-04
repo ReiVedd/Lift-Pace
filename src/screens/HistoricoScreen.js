@@ -1,36 +1,44 @@
 import React, { useState, useContext } from 'react';
-import { View, Text, StyleSheet, ScrollView, TouchableOpacity, Alert, Modal, TextInput } from 'react-native';
+import { View, Text, StyleSheet, ScrollView, TouchableOpacity, Alert, Modal, TextInput, ActivityIndicator } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
-import { TreinoContext } from '../context/TreinoContext.js';
+import { TreinoContext } from '../context/TreinoContext';
+import { doc, updateDoc } from 'firebase/firestore';
+import { db } from '../../firebaseConfig'; 
 
 export default function HistoricoScreen() {
-  const { historicoGlobal, setHistoricoGlobal } = useContext(TreinoContext);
-  const [cardExpandido, setCardExpandido] = useState(null);
+  // CORREÇÃO 1: Puxar os métodos atualizados do Firebase
+  const { historico, removerTreino, carregarTreinos } = useContext(TreinoContext);
+  
+  // CORREÇÃO 2: Trava de segurança contra 'undefined'
+  const treinos = historico || [];
 
+  const [cardExpandido, setCardExpandido] = useState(null);
+  
   // Estados para o Modo de Edição
   const [treinoEmEdicao, setTreinoEmEdicao] = useState(null);
   const [novoTitulo, setNovoTitulo] = useState('');
   const [novaObs, setNovaObs] = useState('');
+  const [salvando, setSalvando] = useState(false);
 
   const alternarExpandir = (id) => {
     setCardExpandido(cardExpandido === id ? null : id);
   };
 
   // ==========================================
-  // LÓGICA DE EDIÇÃO E EXCLUSÃO
+  // LÓGICA DE EDIÇÃO E EXCLUSÃO (FIREBASE)
   // ==========================================
   const deletarTreino = (id) => {
     Alert.alert(
       "Apagar Treino",
-      "Tem certeza que deseja apagar este registro permanentemente?",
+      "Tem certeza que deseja apagar este registro permanentemente da nuvem?",
       [
         { text: "Cancelar", style: "cancel" },
         { 
           text: "Apagar", 
           style: "destructive", 
           onPress: () => {
-            const novoHistorico = historicoGlobal.filter(t => t.id !== id);
-            setHistoricoGlobal(novoHistorico);
+            // Dispara a função do Context que destrói o documento no Firestore
+            removerTreino(id);
           } 
         }
       ]
@@ -43,16 +51,28 @@ export default function HistoricoScreen() {
     setNovaObs(treino.observacao || '');
   };
 
-  const salvarEdicao = () => {
-    const historicoAtualizado = historicoGlobal.map(t => {
-      if (t.id === treinoEmEdicao) {
-        return { ...t, titulo: novoTitulo, observacao: novaObs };
-      }
-      return t;
-    });
+  const salvarEdicao = async () => {
+    setSalvando(true);
+    try {
+      // 1. Aponta para o documento exato do treino no Firestore
+      const treinoRef = doc(db, 'treinos', treinoEmEdicao);
+      
+      // 2. Manda atualizar apenas esses dois campos
+      await updateDoc(treinoRef, {
+        titulo: novoTitulo,
+        observacao: novaObs
+      });
 
-    setHistoricoGlobal(historicoAtualizado);
-    setTreinoEmEdicao(null); // Fecha a modal
+      // 3. Pede para o app recarregar a lista da nuvem
+      await carregarTreinos();
+      
+      setTreinoEmEdicao(null); // Fecha a modal
+    } catch (error) {
+      console.error("Erro ao atualizar treino: ", error);
+      Alert.alert("Erro", "Não foi possível salvar as alterações.");
+    } finally {
+      setSalvando(false);
+    }
   };
 
   return (
@@ -60,10 +80,10 @@ export default function HistoricoScreen() {
       <Text style={styles.historyMainTitle}>Suas Atividades</Text>
       
       <ScrollView showsVerticalScrollIndicator={false}>
-        {historicoGlobal.length === 0 ? (
+        {treinos.length === 0 ? (
           <Text style={{textAlign: 'center', color: '#666', marginTop: 20}}>Nenhum treino salvo ainda.</Text>
         ) : (
-          historicoGlobal.map((item) => (
+          treinos.map((item) => (
             <TouchableOpacity key={item.id} style={styles.historyCard} onPress={() => alternarExpandir(item.id)} activeOpacity={0.7}>
               <View style={styles.cardHeader}>
                 <View style={[styles.tag, item.tipo === 'Lift' ? styles.tagLift : styles.tagPace]}>
@@ -75,16 +95,16 @@ export default function HistoricoScreen() {
               <Text style={styles.workoutLocal}>📍 {item.local}</Text>
               <Text style={styles.workoutDetails}>{item.detalhes}</Text>
 
-              {/* ÁREA EXPANDIDA COM OS BOTÕES NOVOS */}
+              {/* ÁREA EXPANDIDA */}
               {cardExpandido === item.id && (
                 <View style={styles.expandedArea}>
                   
-                  {/* Exibe Exercícios se for Lift */}
-                  {item.tipo === 'Lift' && item.exercicios.length > 0 && (
+                  {/* Exibe Exercícios se for Lift e se o array existir */}
+                  {item.tipo === 'Lift' && item.exercicios && item.exercicios.length > 0 && (
                     <View style={{marginBottom: 10}}>
                       <Text style={styles.expandedTitle}>Exercícios da Sessão:</Text>
-                      {item.exercicios.map((ex) => (
-                        <View key={ex.id} style={styles.expandedRow}>
+                      {item.exercicios.map((ex, index) => (
+                        <View key={ex.id || index} style={styles.expandedRow}>
                           <Text style={styles.expandedName}>• {ex.nome}</Text>
                           <Text style={styles.expandedValues}>{ex.carga} | {ex.series}</Text>
                         </View>
@@ -143,12 +163,16 @@ export default function HistoricoScreen() {
             />
 
             <View style={styles.modalButtonsRow}>
-              <TouchableOpacity style={styles.modalCancelBtn} onPress={() => setTreinoEmEdicao(null)}>
+              <TouchableOpacity style={styles.modalCancelBtn} onPress={() => setTreinoEmEdicao(null)} disabled={salvando}>
                 <Text style={styles.modalCancelText}>Cancelar</Text>
               </TouchableOpacity>
               
-              <TouchableOpacity style={styles.modalSaveBtn} onPress={salvarEdicao}>
-                <Text style={styles.modalSaveText}>Salvar Alterações</Text>
+              <TouchableOpacity style={styles.modalSaveBtn} onPress={salvarEdicao} disabled={salvando}>
+                {salvando ? (
+                  <ActivityIndicator color="#FFF" />
+                ) : (
+                  <Text style={styles.modalSaveText}>Salvar Alterações</Text>
+                )}
               </TouchableOpacity>
             </View>
           </View>

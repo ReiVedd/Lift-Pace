@@ -4,16 +4,19 @@ import { Ionicons } from '@expo/vector-icons';
 import { TreinoContext } from '../context/TreinoContext';
 
 export default function DashboardScreen({ navigation }) {
-  const { historicoGlobal, nomeUsuario } = useContext(TreinoContext);
-  const primeiroNome = nomeUsuario.split(' ')[0] || 'Atleta';
+ // CORREÇÃO: Trocamos historicoGlobal por historico para bater com o Contexto
+  const { historico, nomeUsuario } = useContext(TreinoContext);
+  
+  const primeiroNome = nomeUsuario?.split(' ')[0] || 'Atleta';
+  const treinos = historico || [];
 
-  const totalLifts = historicoGlobal.filter((t) => t.tipo === 'Lift').length;
-  const totalKm = historicoGlobal
+  const totalLifts = treinos.filter((t) => t.tipo === 'Lift').length;
+  const totalKm = treinos
     .filter((t) => t.tipo === 'Pace')
-    .reduce((acum, t) => acum + t.distanciaValor, 0)
+    .reduce((acum, t) => acum + (t.distanciaValor || 0), 0)
     .toFixed(1);
 
-  const ultimoTreino = historicoGlobal.length > 0 ? historicoGlobal[0] : null;
+  const ultimoTreino = treinos.length > 0 ? treinos[0] : null;
 
   return (
     <ScrollView style={styles.homeContainer} showsVerticalScrollIndicator={false}>

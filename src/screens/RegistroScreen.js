@@ -1,12 +1,14 @@
 import React, { useState, useContext, useEffect } from 'react';
-import { View, Text, StyleSheet, TouchableOpacity, TextInput, ScrollView, Alert } from 'react-native';
+import { View, Text, StyleSheet, TouchableOpacity, TextInput, ScrollView, Alert, ActivityIndicator } from 'react-native';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { Ionicons } from '@expo/vector-icons';
 import { TreinoContext } from '../context/TreinoContext.js';
 
 export default function RegistroScreen({ navigation }) {
-  const { historicoGlobal, setHistoricoGlobal } = useContext(TreinoContext);
+  // CORREÇÃO 1: Puxar apenas a nova função 'adicionarTreino' do Contexto
+  const { adicionarTreino } = useContext(TreinoContext);
   const [tipoAtividade, setTipoAtividade] = useState('Lift');
+  const [salvando, setSalvando] = useState(false); // Estado para mostrar que está salvando na nuvem
 
   // Estados dos inputs
   const [exerciciosDoTreino, setExerciciosDoTreino] = useState([]);
@@ -62,7 +64,7 @@ export default function RegistroScreen({ navigation }) {
     else setSegundos(valor);
   };
 
-  // Adiciona apenas à lista temporária (Não manda para o histórico geral ainda)
+  // Adiciona apenas à lista temporária
   const adicionarExercicioLista = () => {
     if (nomeExercicio.trim() === '') {
       Alert.alert('Faltou o Nome!', 'Digite qual exercício você fez.');
@@ -95,12 +97,14 @@ export default function RegistroScreen({ navigation }) {
     );
   };
 
-  // Manda para o Histórico Global e limpa tudo
-  const finalizarSessao = () => {
+  // CORREÇÃO 2: Transformamos em async para esperar o Firebase responder
+  const finalizarSessao = async () => {
     if (tipoAtividade === 'Lift' && exerciciosDoTreino.length === 0) {
       Alert.alert('Treino Vazio', 'Adicione pelo menos um exercício antes de finalizar o dia.');
       return;
     }
+
+    setSalvando(true); // Bloqueia o botão enquanto salva
 
     let tempoFormatado = '';
     if (horas) tempoFormatado += `${horas}h `;
@@ -109,10 +113,10 @@ export default function RegistroScreen({ navigation }) {
     tempoFormatado = tempoFormatado.trim() || '--';
 
     const novoTreino = {
-      id: Math.random().toString(),
       tipo: tipoAtividade,
       titulo: tipoAtividade === 'Lift' ? 'Treino de Força' : 'Corrida',
       local: 'Registrado hoje',
+      // Removido o ID manual, o Firebase vai gerar um ID único automático!
       data: new Date().toLocaleDateString('pt-BR'),
       detalhes: tipoAtividade === 'Lift' ? `${exerciciosDoTreino.length} exercícios realizados` : `Distância: ${distancia} km | Tempo: ${tempoFormatado}`,
       exercicios: tipoAtividade === 'Lift' ? [...exerciciosDoTreino] : [],
@@ -120,13 +124,22 @@ export default function RegistroScreen({ navigation }) {
       observacao: observacao.trim()
     };
 
-    setHistoricoGlobal([novoTreino, ...historicoGlobal]);
-    
-    // Limpa tudo (incluindo o rascunho automático)
-    setExerciciosDoTreino([]); 
-    setDistancia(''); setHoras(''); setMinutos(''); setSegundos(''); setObservacao('');
-    
-    navigation.navigate('Histórico');
+    try {
+      // CORREÇÃO 3: Usar a nova função do Contexto que manda para a nuvem
+      await adicionarTreino(novoTreino);
+      
+      // Limpa tudo (incluindo o rascunho automático)
+      setExerciciosDoTreino([]); 
+      setDistancia(''); setHoras(''); setMinutos(''); setSegundos(''); setObservacao('');
+      
+      // Joga para a tela de histórico
+      navigation.navigate('Histórico');
+    } catch (error) {
+      console.error("Erro ao finalizar sessão:", error);
+      Alert.alert('Erro', 'Não foi possível salvar o treino na nuvem.');
+    } finally {
+      setSalvando(false);
+    }
   };
 
   return (
@@ -151,7 +164,6 @@ export default function RegistroScreen({ navigation }) {
               <TextInput style={[styles.input, styles.halfInput]} placeholder="Séries x Reps" placeholderTextColor="#999" value={seriesReps} onChangeText={setSeriesReps} />
             </View>
             
-            {/* NOVO BOTÃO: Focado apenas em adicionar à lista temporária */}
             <TouchableOpacity style={styles.secondaryButton} onPress={adicionarExercicioLista}>
               <Text style={styles.secondaryButtonText}>+ INCLUIR NO TREINO ATUAL</Text>
             </TouchableOpacity>
@@ -201,9 +213,13 @@ export default function RegistroScreen({ navigation }) {
         <TextInput style={[styles.input, styles.textArea]} placeholder="Ex: Alinhamento do banco em 3, dor leve no ombro..." placeholderTextColor="#999" multiline={true} numberOfLines={3} value={observacao} onChangeText={setObservacao} />
       </View>
 
-      {/* NOVO BOTÃO FINAL: Focado em encerrar o dia de treino e mandar para o histórico */}
-      <TouchableOpacity style={[styles.mainButton, {marginBottom: 40}]} onPress={finalizarSessao}>
-        <Text style={styles.buttonText}>✅ FINALIZAR TREINO DO DIA</Text>
+      {/* Botão com indicador de carregamento */}
+      <TouchableOpacity style={[styles.mainButton, {marginBottom: 40}]} onPress={finalizarSessao} disabled={salvando}>
+        {salvando ? (
+          <ActivityIndicator color="#FFFFFF" />
+        ) : (
+          <Text style={styles.buttonText}>✅ FINALIZAR TREINO DO DIA</Text>
+        )}
       </TouchableOpacity>
     </ScrollView>
   );

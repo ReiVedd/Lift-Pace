@@ -1,18 +1,91 @@
-import React, { useState, useContext } from 'react';
-import { View, Text, StyleSheet, ScrollView, TouchableOpacity, TextInput } from 'react-native';
+import React, { useState, useEffect, useContext } from 'react';
+import { View, Text, StyleSheet, ScrollView, TouchableOpacity, TextInput, Alert, ActivityIndicator } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { TreinoContext } from '../context/TreinoContext';
+import { auth, db } from '../../firebaseConfig';
+import { signOut } from 'firebase/auth';
+import { doc, getDoc, setDoc } from 'firebase/firestore';
 
-export default function PerfilScreen() {
-  const { setHistoricoGlobal, nomeUsuario, setNomeUsuario } = useContext(TreinoContext);
+export default function PerfilScreen({ navigation }) {
+  const { nomeUsuario, setNomeUsuario } = useContext(TreinoContext);
   const [isEditing, setIsEditing] = useState(false);
   const [idade, setIdade] = useState('20');
   const [peso, setPeso] = useState('78'); 
   const [altura, setAltura] = useState('175'); 
+  const [loading, setLoading] = useState(false);
 
-  const limparHistorico = () => {
-    setHistoricoGlobal([]);
-    alert('Histórico de treinos resetado com sucesso!');
+  // 1. Busca os dados assim que a tela abre
+  useEffect(() => {
+    const carregarDadosPessoais = async () => {
+      if (!auth.currentUser) return;
+      
+      setLoading(true);
+      try {
+        const userDocRef = doc(db, 'usuarios', auth.currentUser.uid);
+        const docSnap = await getDoc(userDocRef);
+
+        if (docSnap.exists()) {
+          const dados = docSnap.data();
+          setNomeUsuario(dados.nome || '');
+          setIdade(dados.idade || '20');
+          setPeso(dados.peso || '');
+          setAltura(dados.altura || '');
+        }
+      } catch (error) {
+        console.error("Erro ao buscar perfil: ", error);
+      } finally {
+        setLoading(false);
+      }
+    };
+
+    carregarDadosPessoais();
+  }, []);
+
+  // 2. Controla o botão de Editar/Salvar
+  const handleAcaoPerfil = async () => {
+    // Se não estiver editando, apenas abre os campos
+    if (!isEditing) {
+      setIsEditing(true);
+      return;
+    }
+
+    // Se já estiver editando, salva no Firebase
+    if (!auth.currentUser) return;
+    setLoading(true);
+    
+    try {
+      const userDocRef = doc(db, 'usuarios', auth.currentUser.uid);
+      
+      await setDoc(userDocRef, {
+        nome: nomeUsuario || '',
+        idade: idade || '',
+        peso: peso || '',
+        altura: altura || '',
+        atualizadoEm: new Date().toISOString()
+      }, { merge: true });
+
+      Alert.alert('Sucesso', 'Seus dados foram atualizados!', [
+        { text: "OK", onPress: () => navigation.navigate('Home') }
+      ]);
+      
+      // Faz a tela voltar ao modo de visualização
+      setIsEditing(false);
+      
+    } catch (error) {
+      console.error("Erro ao salvar perfil: ", error);
+      Alert.alert('Erro', error.message);
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  // 3. Função de Logout
+  const handleLogout = async () => {
+    try {
+      await signOut(auth);
+    } catch (error) {
+      console.error("Erro ao sair: ", error);
+    }
   };
 
   return (
@@ -29,26 +102,48 @@ export default function PerfilScreen() {
         
         {isEditing ? (
           <View style={styles.editForm}>
-             <TextInput style={styles.editInputPrincipal} value={nomeUsuario} onChangeText={setNomeUsuario} placeholder="Seu nome" />
+             <TextInput 
+               style={styles.editInputPrincipal} 
+               value={nomeUsuario} 
+               onChangeText={setNomeUsuario} 
+               placeholder="Seu nome" 
+             />
              <View style={styles.statsCardsRow}>
                <View style={styles.statMiniCardEdit}>
                  <Text style={styles.physicalLabel}>Idade</Text>
-                 <TextInput style={styles.editInputMini} value={idade} onChangeText={setIdade} keyboardType="numeric" maxLength={2} />
+                 <TextInput 
+                   style={styles.editInputMini} 
+                   value={idade} 
+                   onChangeText={setIdade} 
+                   keyboardType="numeric" 
+                   maxLength={2} 
+                 />
                </View>
                <View style={styles.statMiniCardEdit}>
                  <Text style={styles.physicalLabel}>Peso</Text>
-                 <TextInput style={styles.editInputMini} value={peso} onChangeText={setPeso} keyboardType="numeric" maxLength={3} />
+                 <TextInput 
+                   style={styles.editInputMini} 
+                   value={peso} 
+                   onChangeText={setPeso} 
+                   keyboardType="numeric" 
+                   maxLength={5} 
+                 />
                </View>
                <View style={styles.statMiniCardEdit}>
                  <Text style={styles.physicalLabel}>Altura</Text>
-                 <TextInput style={styles.editInputMini} value={altura} onChangeText={setAltura} keyboardType="numeric" maxLength={3} />
+                 <TextInput 
+                   style={styles.editInputMini} 
+                   value={altura} 
+                   onChangeText={setAltura} 
+                   keyboardType="numeric" 
+                   maxLength={3} 
+                 />
                </View>
              </View>
           </View>
         ) : (
           <>
-            <Text style={styles.profileName}>{nomeUsuario}</Text>
-            <Text style={styles.profileLocation}>📍 Igarassu - PE</Text>
+            <Text style={styles.profileName}>{nomeUsuario || 'Atleta'}</Text>
             
             <View style={styles.statsCardsRow}>
               <View style={styles.statMiniCard}>
@@ -73,13 +168,24 @@ export default function PerfilScreen() {
 
       <View style={styles.configContainer}>
         <Text style={styles.configSectionTitle}>Opções da Conta</Text>
-        <TouchableOpacity style={styles.configRow} onPress={() => setIsEditing(!isEditing)}>
-          <Ionicons name={isEditing ? "checkmark-circle" : "create-outline"} size={20} color={isEditing ? "#E63946" : "#1A1A1A"} />
-          <Text style={[styles.configText, isEditing && {color: '#E63946', fontWeight: 'bold'}]}>{isEditing ? "Salvar Dados Físicos" : "Editar Dados Físicos"}</Text>
+        
+        <TouchableOpacity style={styles.configRow} onPress={handleAcaoPerfil} disabled={loading}>
+          {loading ? (
+            <ActivityIndicator color="#E63946" style={{ marginLeft: 15 }} />
+          ) : (
+            <>
+              <Ionicons name={isEditing ? "checkmark-circle" : "create-outline"} size={20} color={isEditing ? "#E63946" : "#1A1A1A"} />
+              <Text style={[styles.configText, isEditing && {color: '#E63946', fontWeight: 'bold'}]}>
+                {isEditing ? "Salvar Dados Físicos" : "Editar Dados Físicos"}
+              </Text>
+            </>
+          )}
         </TouchableOpacity>
-        <TouchableOpacity style={[styles.configRow, styles.dangerRow]} onPress={limparHistorico}>
-          <Ionicons name="trash-outline" size={20} color="#E63946" />
-          <Text style={[styles.configText, styles.dangerText]}>Limpar Histórico de Treinos</Text>
+
+        {/* Botão de Logout usando o seu estilo vermelho de perigo */}
+        <TouchableOpacity style={[styles.configRow, styles.dangerRow]} onPress={handleLogout}>
+          <Ionicons name="log-out-outline" size={20} color="#E63946" />
+          <Text style={[styles.configText, styles.dangerText]}>Sair da Conta</Text>
         </TouchableOpacity>
       </View>
     </ScrollView>
@@ -93,7 +199,6 @@ const styles = StyleSheet.create({
   avatarPlaceholder: { width: 100, height: 100, borderRadius: 50, backgroundColor: '#1A1A1A', justifyContent: 'center', alignItems: 'center', borderWidth: 3, borderColor: '#E63946' },
   avatarBadge: { position: 'absolute', bottom: 0, right: 0, backgroundColor: '#E63946', width: 32, height: 32, borderRadius: 16, justifyContent: 'center', alignItems: 'center', borderWidth: 3, borderColor: '#FFFFFF' },
   profileName: { fontSize: 22, fontWeight: 'bold', color: '#1A1A1A' },
-  profileLocation: { fontSize: 14, color: '#666666', fontWeight: '500', marginTop: 4 },
   statsCardsRow: { flexDirection: 'row', justifyContent: 'space-between', width: '100%', marginTop: 25, marginBottom: 10 },
   statMiniCard: { width: '31%', backgroundColor: '#FFFFFF', borderRadius: 16, paddingVertical: 18, alignItems: 'center', shadowColor: '#000', shadowOffset: { width: 0, height: 4 }, shadowOpacity: 0.05, shadowRadius: 8, elevation: 3, borderWidth: 1, borderColor: '#F0F0F0' },
   statMiniValue: { fontSize: 22, fontWeight: '900', color: '#1A1A1A' },

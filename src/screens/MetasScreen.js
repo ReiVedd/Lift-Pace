@@ -4,18 +4,25 @@ import { Ionicons } from '@expo/vector-icons';
 import { TreinoContext } from '../context/TreinoContext';
 
 export default function MetasScreen() {
-  const { historicoGlobal } = useContext(TreinoContext);
+  // CORREÇÃO 1: Puxar 'historico' (novo padrão do Firebase) em vez de 'historicoGlobal'
+  const { historico } = useContext(TreinoContext);
+  
+  // CORREÇÃO 2: Trava de segurança para caso o Firebase ainda esteja carregando
+  const treinos = historico || [];
   
   const prsPorExercicio = {};
   let maxDistancia = 0;
 
-  historicoGlobal.forEach((treino) => {
-    if (treino.tipo === 'Pace' && treino.distanciaValor > maxDistancia) {
+  treinos.forEach((treino) => {
+    if (treino.tipo === 'Pace' && (treino.distanciaValor || 0) > maxDistancia) {
       maxDistancia = treino.distanciaValor;
     }
 
-    if (treino.tipo === 'Lift' && treino.exercicios.length > 0) {
+    // CORREÇÃO 3: Garantir que 'exercicios' existe antes de fazer o map/forEach
+    if (treino.tipo === 'Lift' && treino.exercicios && treino.exercicios.length > 0) {
       treino.exercicios.forEach((ex) => {
+        if (!ex.nome) return; // Evita quebra se um exercício for salvo sem nome
+
         const nomeChave = ex.nome.trim().toUpperCase();
         const cargaNum = parseFloat(ex.carga.replace(' kg', '')) || 0;
 
@@ -36,7 +43,7 @@ export default function MetasScreen() {
   const medalhas = [
     { id: '1', titulo: 'Primeiro KM', desc: 'Completou a primeira corrida', conquistado: maxDistancia > 0 },
     { id: '2', titulo: 'Força Bruta', desc: 'Ergueu 50kg ou mais em algo', conquistado: listaPRsForca.some(pr => pr.carga >= 50) },
-    { id: '3', titulo: 'Constância', desc: 'Registrou 3 treinos no app', conquistado: historicoGlobal.length >= 3 },
+    { id: '3', titulo: 'Constância', desc: 'Registrou 3 treinos no app', conquistado: treinos.length >= 3 },
     { id: '4', titulo: 'Meia Maratona', desc: 'Correu mais de 21km de uma vez', conquistado: maxDistancia >= 21 },
   ];
 
